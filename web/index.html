@@ -1,0 +1,1061 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Order Book Lab</title>
+<style>
+:root {
+  --bg: #07080a;
+  --panel: #0c0e11;
+  --line: #1b1f25;
+  --ink: #d9dee5;
+  --muted: #6d7886;
+  --accent: #e8a33d;
+  --up: #35c27a;
+  --down: #e5534b;
+  --bar-up: rgba(53, 194, 122, 0.22);
+  --bar-down: rgba(229, 83, 75, 0.22);
+  --grid: #151a20;
+  --font: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+[data-theme="light"] {
+  --bg: #ece8de;
+  --panel: #faf8f2;
+  --line: #d8d2c4;
+  --ink: #1b2027;
+  --muted: #6a6f77;
+  --accent: #b4600a;
+  --up: #13805a;
+  --down: #c23a32;
+  --bar-up: rgba(19, 128, 90, 0.18);
+  --bar-down: rgba(194, 58, 50, 0.16);
+  --grid: #e6e0d2;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 12px/1.35 var(--font);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+button, select, input { font: inherit; color: inherit; }
+button {
+  background: transparent;
+  border: 1px solid var(--line);
+  padding: 4px 10px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+button:hover { border-color: var(--muted); }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button.primary { color: var(--accent); border-color: var(--accent); }
+select, input[type="number"] {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 3px 6px;
+}
+.chrome {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 36px;
+  padding: 0 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.title b { color: var(--accent); font-weight: 400; padding: 0 4px; }
+.spacer { flex: 1; }
+.sim { color: var(--muted); letter-spacing: 0.06em; font-size: 11px; }
+.status { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.status i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); display: block; }
+.status.live i { background: var(--up); }
+.status.offline i { background: var(--down); }
+.status.connecting i { background: var(--accent); }
+.toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+.toolbar label { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.tabs { display: flex; gap: 0; }
+.tabs button { border-radius: 0; }
+.tabs button:first-child { border-radius: 3px 0 0 3px; }
+.tabs button:last-child { border-radius: 0 3px 3px 0; border-left: 0; }
+.tabs button[aria-selected="true"] { color: var(--accent); border-color: var(--accent); }
+.tabs button[aria-selected="true"] + button { border-left: 1px solid var(--accent); }
+.tick { color: var(--muted); min-width: 90px; text-align: right; font-variant-numeric: tabular-nums; }
+.grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1.25fr) minmax(0, 1fr);
+  grid-template-areas: "candles book" "depth bot";
+  gap: 1px;
+  background: var(--line);
+}
+.panel { background: var(--panel); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.panel.candles { grid-area: candles; }
+.panel.book { grid-area: book; }
+.panel.depth { grid-area: depth; }
+.panel.bot { grid-area: bot; }
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  height: 26px;
+  padding: 0 10px;
+  color: var(--muted);
+  flex: none;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.head .val { color: var(--ink); font-variant-numeric: tabular-nums; }
+.head .pos { color: var(--up); }
+.head .neg { color: var(--down); }
+.body { flex: 1; min-height: 0; position: relative; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 16px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.legend span { margin-left: 12px; }
+.legend .b { color: var(--up); }
+.legend .s { color: var(--down); }
+.check { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+.bookwrap { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); height: 100%; }
+.ladder { display: flex; flex-direction: column; height: 100%; padding: 0 0 4px; }
+.row {
+  flex: 1 1 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 54px 38px 1fr;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  position: relative;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  overflow: hidden;
+}
+.row .p.ask { color: var(--down); }
+.row .p.bid { color: var(--up); }
+.row .q { color: var(--ink); text-align: right; }
+.row .bar { height: 62%; background: var(--bar-down); width: 0; justify-self: start; transition: width 0.12s linear; }
+.row.bidrow .bar { background: var(--bar-up); }
+.spreadrow {
+  flex: none;
+  height: 22px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 10px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.tape { border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+.tape .th { padding: 0 10px; height: 20px; color: var(--muted); display: flex; align-items: center; flex: none; }
+.tapelist { flex: 1; min-height: 0; overflow: hidden; }
+.trade {
+  display: grid;
+  grid-template-columns: 54px 26px 1fr;
+  gap: 6px;
+  padding: 1px 10px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.trade .buy { color: var(--up); }
+.trade .sell { color: var(--down); }
+.trade .q { text-align: right; color: var(--muted); }
+.trade .tag { color: var(--accent); }
+.botgrid { display: grid; grid-template-rows: auto minmax(0, 1.4fr) minmax(0, 1fr); height: 100%; }
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: 4px 10px;
+  padding: 0 10px 6px;
+  font-variant-numeric: tabular-nums;
+}
+.stat span { display: block; color: var(--muted); font-size: 10px; }
+.stat b { font-weight: 400; }
+.gauge { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
+.gauge .track { position: relative; flex: 1; height: 6px; background: var(--grid); border-radius: 3px; }
+.gauge .fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); border-radius: 3px; width: 0; transition: width 0.1s linear; }
+.gauge .mark { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--muted); }
+.subhead { display: flex; justify-content: space-between; padding: 0 10px; color: var(--muted); height: 18px; align-items: center; }
+.chartcell { position: relative; min-height: 0; }
+.experiments { flex: 1; min-height: 0; overflow: auto; padding: 18px 24px 32px; background: var(--panel); }
+.experiments h2 { font-size: 14px; font-weight: 600; margin: 0 0 4px; }
+.experiments p { color: var(--muted); margin: 0 0 16px; max-width: 78ch; }
+.experiments .callout { color: var(--accent); font-size: 13px; margin: 0 0 16px; }
+.exp-table { border-collapse: collapse; width: 100%; max-width: 1100px; font-variant-numeric: tabular-nums; }
+.exp-table th, .exp-table td { text-align: right; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.exp-table th:first-child, .exp-table td:first-child { text-align: left; }
+.exp-table th { color: var(--muted); font-weight: 400; }
+.pos { color: var(--up); }
+.neg { color: var(--down); }
+.bars { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 24px; margin-top: 28px; max-width: 1100px; }
+.bars h3 { font-size: 12px; font-weight: 400; color: var(--muted); margin: 0 0 10px; }
+.barrow { display: grid; grid-template-columns: 170px 1fr 70px; gap: 10px; align-items: center; margin-bottom: 8px; }
+.barrow .lab { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.track2 { position: relative; height: 14px; background: var(--grid); }
+.track2 .a { position: absolute; top: 0; bottom: 0; left: 0; background: var(--accent); opacity: 0.85; }
+.track2 .m { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); }
+.track2 .mid { position: absolute; top: -2px; bottom: -2px; left: 50%; width: 1px; background: var(--muted); }
+.track2 .p { position: absolute; top: 0; bottom: 0; }
+.drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(340px, 100vw);
+  background: var(--panel);
+  border-left: 1px solid var(--line);
+  padding: 16px;
+  overflow: auto;
+  z-index: 10;
+  transform: translateX(100%);
+  transition: transform 0.18s ease;
+  visibility: hidden;
+}
+.drawer.open { transform: none; visibility: visible; }
+.drawer h2 { font-size: 13px; margin: 0 0 14px; font-weight: 600; }
+.field { display: grid; gap: 4px; margin-bottom: 12px; }
+.field label { color: var(--muted); }
+.field input[type="number"], .field select { width: 100%; }
+.field.inline { display: flex; align-items: center; gap: 8px; }
+.field .hint { color: var(--muted); font-size: 10px; }
+.drawer .actions { display: flex; gap: 8px; margin-top: 8px; }
+.drawer .error { color: var(--down); margin-top: 10px; min-height: 1.4em; }
+[hidden] { display: none !important; }
+@media (max-width: 900px) {
+  body { overflow: auto; height: auto; min-height: 100%; }
+  .grid { display: flex; flex-direction: column; flex: none; }
+  .panel { min-height: 300px; }
+  .panel.book { min-height: 460px; }
+  .panel.bot { min-height: 420px; }
+  .sim { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .row .bar, .gauge .fill, .drawer { transition: none; }
+}
+</style>
+</head>
+<body>
+<header class="chrome">
+  <span class="title">matching_engine.py<b>→</b>market_maker_bot</span>
+  <span class="spacer"></span>
+  <span class="sim">SIMULATED MARKET · price-time priority</span>
+  <span class="status connecting" id="status"><i></i><span id="statusText">connecting</span></span>
+</header>
+
+<nav class="toolbar" aria-label="Controls">
+  <button id="play" class="primary" type="button">Play</button>
+  <button id="step" type="button">Step</button>
+  <button id="reset" type="button">Reset</button>
+  <label>speed
+    <select id="speed">
+      <option value="1">1 tick/s</option>
+      <option value="2">2 tick/s</option>
+      <option value="5">5 tick/s</option>
+      <option value="10" selected>10 tick/s</option>
+      <option value="20">20 tick/s</option>
+      <option value="50">50 tick/s</option>
+    </select>
+  </label>
+  <label>candle
+    <select id="width">
+      <option value="5">5 ticks</option>
+      <option value="10" selected>10 ticks</option>
+      <option value="20">20 ticks</option>
+      <option value="50">50 ticks</option>
+    </select>
+  </label>
+  <label class="check"><input type="checkbox" id="fair"> show hidden fair price</label>
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" id="tabTerminal" aria-selected="true">Terminal</button>
+    <button type="button" role="tab" id="tabExperiments" aria-selected="false">Experiments</button>
+  </div>
+  <span class="spacer"></span>
+  <span class="tick" id="tickText">tick 0</span>
+  <button id="openSettings" type="button">Settings</button>
+  <button id="theme" type="button" aria-label="Toggle light and dark theme">Theme</button>
+</nav>
+
+<main class="grid" id="terminal">
+  <section class="panel candles" aria-label="Price chart">
+    <div class="head">
+      <span id="candleTitle">price · 10-tick candles</span>
+      <span class="legend"><span class="val" id="priceText"></span><span class="b">▲ bot buy</span><span class="s">▼ bot sell</span></span>
+    </div>
+    <div class="body"><canvas id="cvCandles"></canvas><div class="empty" data-empty></div></div>
+  </section>
+
+  <section class="panel book" aria-label="Order book">
+    <div class="head"><span>order book</span><span>trades</span></div>
+    <div class="body">
+      <div class="bookwrap">
+        <div class="ladder" id="ladder">
+          <div id="askRows" style="display:flex;flex-direction:column;flex:1;min-height:0"></div>
+          <div class="spreadrow"><span id="spreadText">spread</span><span id="midText">mid</span></div>
+          <div id="bidRows" style="display:flex;flex-direction:column;flex:1;min-height:0"></div>
+        </div>
+        <div class="tape"><div class="th">price · side · qty</div><div class="tapelist" id="tape"></div></div>
+      </div>
+      <div class="empty" data-empty></div>
+    </div>
+  </section>
+
+  <section class="panel depth" aria-label="Depth chart">
+    <div class="head"><span>depth</span><span id="depthText"></span></div>
+    <div class="body"><canvas id="cvDepth"></canvas><div class="empty" data-empty></div></div>
+  </section>
+
+  <section class="panel bot" aria-label="Bot">
+    <div class="head"><span>bot P&amp;L (₹, if closed now)</span><span class="val" id="pnlText">0.00</span></div>
+    <div class="botgrid">
+      <div class="stats">
+        <div class="stat"><span>action</span><b id="stAction">-</b></div>
+        <div class="stat"><span>inventory</span><b id="stInv">0</b></div>
+        <div class="stat"><span>cash ₹</span><b id="stCash">0.00</b></div>
+        <div class="stat"><span>fees ₹</span><b id="stFees">0.00</b></div>
+        <div class="stat"><span>trades</span><b id="stTrades">0</b></div>
+        <div class="stat"><span>max drawdown ₹</span><b id="stDd">0.00</b></div>
+        <div class="gauge"><span>P(up)</span><div class="track"><div class="fill" id="gFill"></div><div class="mark" id="gLo"></div><div class="mark" id="gHi"></div></div><b id="gText">-</b></div>
+      </div>
+      <div class="chartcell"><canvas id="cvPnl"></canvas><div class="empty" data-empty></div></div>
+      <div class="chartcell">
+        <div class="subhead"><span>inventory (units)</span><span id="invText"></span></div>
+        <div style="position:absolute;inset:18px 0 0 0"><canvas id="cvInv"></canvas></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<section class="experiments" id="experiments" hidden>
+  <h2>Experiments: accuracy vs profit</h2>
+  <p class="callout">High accuracy does not mean profit.</p>
+  <p>Each row is a different simulator setup. A logistic regression is trained on one price path, then tested on 15 other price paths it has never seen. Accuracy and profit are averages over those 15 runs. Profit is the bot's cash after closing its position at market prices, with a fee of ₹0.01 per unit, over 10,000 ticks at 1 unit per trade. The spread shows how much the result varies between runs.</p>
+  <div id="expBody">Loading.</div>
+</section>
+
+<aside class="drawer" id="drawer" aria-label="Settings" aria-hidden="true">
+  <h2>Settings</h2>
+  <div class="field"><label for="sModel">model</label>
+    <select id="sModel"><option value="logreg">logistic regression</option><option value="mlp">neural network</option><option value="none">none (random bot)</option></select></div>
+  <div class="field"><label for="sThreshold">confidence threshold</label><input type="number" id="sThreshold" min="0.5" max="0.95" step="0.05"><span class="hint">buy at P(up) at or above, sell at or below 1 minus this</span></div>
+  <div class="field"><label for="sFee">fee per unit (paise)</label><input type="number" id="sFee" min="0" max="100" step="0.5"></div>
+  <div class="field"><label for="sMaxPos">max position (units)</label><input type="number" id="sMaxPos" min="1" max="1000" step="1"></div>
+  <div class="field"><label for="sInformed">informed trader frequency</label><input type="number" id="sInformed" min="0" max="0.5" step="0.01"></div>
+  <div class="field inline"><input type="checkbox" id="sTrend"><label for="sTrend">hidden price has a trend</label></div>
+  <div class="field"><label for="sTied">quotes tied to fair price: <span id="sTiedVal">1.0</span></label><input type="range" id="sTied" min="0" max="1" step="0.1"></div>
+  <div class="field"><label for="sSeed">seed</label><input type="number" id="sSeed" min="0" max="1000000" step="1"></div>
+  <div class="actions"><button class="primary" id="apply" type="button">Apply and reset</button><button id="closeSettings" type="button">Close</button></div>
+  <div class="error" id="settingsError" role="alert"></div>
+</aside>
+
+<script>
+const FONT = 'ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace';
+const $ = id => document.getElementById(id);
+const proto = location.protocol === "https:" ? "https:" : "http:";
+const HOST = location.protocol.startsWith("http") && location.host ? location.host : "127.0.0.1:8000";
+const HTTP = `${proto}//${HOST}`;
+const WSURL = `${proto === "https:" ? "wss:" : "ws:"}//${HOST}/ws`;
+const MAXT = 3000;
+const LV = 10;
+const OFFLINE_HELP = "Server not reachable. In your exchange folder run: python -m uvicorn server:app --port 8000";
+
+const S = {
+  ticks: [], mids: [], fairs: [], equity: [], inv: [], fills: [], tape: [],
+  last: null, running: false, speed: 10, settings: null, connected: false,
+  candleWidth: 10, showFair: false, dirty: true, tapeDirty: true, redraw: true,
+  lastTick: -1, loading: false, queue: []
+};
+
+const rs = p => (p / 100).toFixed(2);
+const srs = p => (p >= 0 ? "+" : "\u2212") + (Math.abs(p) / 100).toFixed(2);
+const sgn = n => (n > 0 ? "+" : n < 0 ? "\u2212" : "") + Math.abs(n);
+
+let C = {};
+function readColors() {
+  const s = getComputedStyle(document.documentElement);
+  const g = n => s.getPropertyValue(n).trim();
+  C = { panel: g("--panel"), line: g("--line"), ink: g("--ink"), muted: g("--muted"), accent: g("--accent"), up: g("--up"), down: g("--down"), grid: g("--grid") };
+}
+
+function clearData() {
+  S.ticks = []; S.mids = []; S.fairs = []; S.equity = []; S.inv = []; S.fills = []; S.tape = [];
+  S.last = null; S.lastTick = -1; S.dirty = true; S.tapeDirty = true; S.redraw = true;
+  resetLadder();
+}
+
+function ingest(m) {
+  if (m.tick <= S.lastTick) return;
+  S.lastTick = m.tick;
+  S.ticks.push(m.tick);
+  S.mids.push(m.mid);
+  S.fairs.push(m.fair == null ? null : m.fair);
+  S.equity.push(m.bot.equity);
+  S.inv.push(m.bot.inventory);
+  if (S.ticks.length > MAXT) {
+    S.ticks.shift(); S.mids.shift(); S.fairs.shift(); S.equity.shift(); S.inv.shift();
+    while (S.fills.length && S.fills[0].tick < S.ticks[0]) S.fills.shift();
+  }
+  const filled = m.bot.filled > 0 && m.bot.action;
+  if (filled) S.fills.push({ tick: m.tick, side: m.bot.action, price: m.bot.fill_price, qty: m.bot.filled });
+  for (const t of m.trades) S.tape.unshift({ price: t.price, qty: t.qty, side: t.side, bot: false });
+  if (filled) S.tape.unshift({ price: m.bot.fill_price, qty: m.bot.filled, side: m.bot.action, bot: true });
+  if (S.tape.length > 60) S.tape.length = 60;
+  S.last = m;
+  S.dirty = true;
+  S.tapeDirty = true;
+}
+
+function onReset(m) {
+  clearData();
+  if (m.settings) S.settings = m.settings;
+  S.running = false;
+  updateControls();
+}
+
+let ws = null;
+let retry = null;
+
+function setStatus(kind, text) {
+  const el = $("status");
+  el.className = "status " + kind;
+  $("statusText").textContent = text;
+  S.connected = kind === "live";
+  S.dirty = true;
+}
+
+async function syncState(full) {
+  const r = await fetch(HTTP + "/state");
+  const st = await r.json();
+  S.running = st.running;
+  S.speed = st.speed;
+  S.settings = st.settings;
+  updateControls();
+  if (full) {
+    const h = await fetch(HTTP + "/history?n=1500");
+    const hist = await h.json();
+    clearData();
+    for (const m of hist) ingest(m);
+  }
+}
+
+function connect() {
+  setStatus("connecting", "connecting");
+  ws = new WebSocket(WSURL);
+  ws.onopen = async () => {
+    S.loading = true;
+    S.queue = [];
+    try {
+      await syncState(true);
+    } catch (e) {
+    }
+    S.loading = false;
+    for (const m of S.queue) ingest(m);
+    S.queue = [];
+    setStatus("live", "live");
+  };
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.event === "reset") { onReset(m); return; }
+    if (S.loading) S.queue.push(m); else ingest(m);
+  };
+  ws.onclose = () => {
+    setStatus("offline", "offline");
+    clearTimeout(retry);
+    retry = setTimeout(connect, 1500);
+  };
+  ws.onerror = () => { try { ws.close(); } catch (e) {} };
+}
+
+async function control(action, speed) {
+  const body = { action };
+  if (speed) body.speed = speed;
+  try {
+    const r = await fetch(HTTP + "/control", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json();
+    S.running = j.running;
+    S.speed = j.speed;
+  } catch (e) {
+    setStatus("offline", "offline");
+  }
+  updateControls();
+}
+
+function updateControls() {
+  $("play").textContent = S.running ? "Pause" : "Play";
+  $("speed").value = String(S.speed);
+  $("step").disabled = S.running;
+}
+
+$("play").onclick = () => control(S.running ? "pause" : "play", S.speed);
+$("step").onclick = () => control("step");
+$("reset").onclick = () => control("reset");
+$("speed").onchange = e => control(S.running ? "play" : "pause", parseInt(e.target.value, 10));
+$("width").onchange = e => {
+  S.candleWidth = parseInt(e.target.value, 10);
+  $("candleTitle").textContent = `price · ${S.candleWidth}-tick candles`;
+  S.redraw = true;
+};
+$("fair").onchange = e => { S.showFair = e.target.checked; S.redraw = true; };
+
+document.addEventListener("keydown", e => {
+  const tag = (e.target.tagName || "").toLowerCase();
+  if (tag === "input" || tag === "select" || tag === "textarea") return;
+  if (e.code === "Space") { e.preventDefault(); $("play").click(); }
+  if (e.key === ".") $("step").click();
+});
+
+function setTheme(t) {
+  document.documentElement.setAttribute("data-theme", t);
+  try { localStorage.setItem("theme", t); } catch (e) {}
+  readColors();
+  S.redraw = true;
+}
+$("theme").onclick = () => setTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark");
+
+function showTab(which) {
+  const exp = which === "experiments";
+  $("terminal").hidden = exp;
+  $("experiments").hidden = !exp;
+  $("tabTerminal").setAttribute("aria-selected", String(!exp));
+  $("tabExperiments").setAttribute("aria-selected", String(exp));
+  if (exp) loadExperiments(); else S.redraw = true;
+}
+$("tabTerminal").onclick = () => showTab("terminal");
+$("tabExperiments").onclick = () => showTab("experiments");
+
+const askRows = [];
+const bidRows = [];
+function makeRow(kind) {
+  const el = document.createElement("div");
+  el.className = "row " + (kind === "bid" ? "bidrow" : "askrow");
+  const p = document.createElement("span"); p.className = "p " + kind;
+  const q = document.createElement("span"); q.className = "q";
+  const bar = document.createElement("div"); bar.className = "bar";
+  el.append(p, q, bar);
+  return { el, p, q, bar, f: 0 };
+}
+for (let i = 0; i < LV; i++) {
+  const a = makeRow("ask"); askRows.push(a); $("askRows").appendChild(a.el);
+  const b = makeRow("bid"); bidRows.push(b); $("bidRows").appendChild(b.el);
+}
+let prevAsk = new Map();
+let prevBid = new Map();
+
+function resetLadder() {
+  prevAsk = new Map(); prevBid = new Map();
+  for (const r of askRows.concat(bidRows)) { r.p.textContent = ""; r.q.textContent = ""; r.bar.style.width = "0"; r.f = 0; r.el.style.backgroundColor = ""; }
+  $("spreadText").textContent = "spread";
+  $("midText").textContent = "mid";
+  $("tape").textContent = "";
+}
+
+function fillRow(row, level, maxQ, prev) {
+  if (!level) { row.p.textContent = ""; row.q.textContent = ""; row.bar.style.width = "0"; return; }
+  row.p.textContent = rs(level[0]);
+  row.q.textContent = level[1];
+  row.bar.style.width = (level[1] / maxQ * 100).toFixed(1) + "%";
+  if (prev.has(level[0]) && prev.get(level[0]) !== level[1]) row.f = 1;
+}
+
+function updateLadder() {
+  const m = S.last;
+  if (!m) return;
+  const asks = m.asks.slice(0, LV);
+  const bids = m.bids.slice(0, LV);
+  let maxQ = 1;
+  for (const l of asks) maxQ = Math.max(maxQ, l[1]);
+  for (const l of bids) maxQ = Math.max(maxQ, l[1]);
+  for (let i = 0; i < LV; i++) {
+    fillRow(askRows[i], asks[LV - 1 - i], maxQ, prevAsk);
+    fillRow(bidRows[i], bids[i], maxQ, prevBid);
+  }
+  prevAsk = new Map(asks); prevBid = new Map(bids);
+  $("spreadText").textContent = m.spread == null ? "spread -" : `spread ${rs(m.spread)}`;
+  $("midText").textContent = `mid ${rs(m.mid)}`;
+}
+
+const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+function decayFlash() {
+  if (reduceMotion) return;
+  for (const r of askRows.concat(bidRows)) {
+    if (r.f > 0) {
+      r.f *= 0.82;
+      if (r.f < 0.03) r.f = 0;
+      r.el.style.backgroundColor = r.f ? `color-mix(in srgb, var(--ink) ${(r.f * 12).toFixed(1)}%, transparent)` : "";
+    }
+  }
+}
+
+function updateTape() {
+  const box = $("tape");
+  const frag = document.createDocumentFragment();
+  for (const t of S.tape.slice(0, 40)) {
+    const d = document.createElement("div"); d.className = "trade";
+    const p = document.createElement("span"); p.className = t.side; p.textContent = rs(t.price);
+    const s = document.createElement("span"); s.className = t.side; s.textContent = t.side === "buy" ? "B" : "S";
+    const q = document.createElement("span"); q.className = "q";
+    if (t.bot) { const tag = document.createElement("span"); tag.className = "tag"; tag.textContent = "bot fill "; q.appendChild(tag); }
+    q.appendChild(document.createTextNode(String(t.qty)));
+    d.append(p, s, q);
+    frag.appendChild(d);
+  }
+  box.textContent = "";
+  box.appendChild(frag);
+}
+
+function fit(canvas) {
+  const r = canvas.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.max(1, Math.floor(r.width));
+  const h = Math.max(1, Math.floor(r.height));
+  if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+    canvas.width = Math.floor(w * dpr);
+    canvas.height = Math.floor(h * dpr);
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  ctx.font = `10px ${FONT}`;
+  return { ctx, w, h };
+}
+
+function niceTicks(lo, hi, count) {
+  const span = hi - lo;
+  if (!(span > 0)) return [lo];
+  const raw = span / count;
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const norm = raw / mag;
+  const step = (norm < 1.5 ? 1 : norm < 3 ? 2 : norm < 7 ? 5 : 10) * mag;
+  const out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) out.push(v);
+  return out;
+}
+
+function drawCandles() {
+  const { ctx, w, h } = fit($("cvCandles"));
+  const n = S.mids.length;
+  if (!n) return;
+  const width = S.candleWidth;
+  const pad = { t: 10, b: 18, l: 8, r: 54 };
+  const plotW = w - pad.l - pad.r;
+  const plotH = h - pad.t - pad.b;
+  const buckets = [];
+  let cur = null;
+  for (let i = 0; i < n; i++) {
+    const key = Math.floor(S.ticks[i] / width);
+    const v = S.mids[i];
+    if (!cur || cur.key !== key) { cur = { key, o: v, h: v, l: v, c: v }; buckets.push(cur); }
+    else { if (v > cur.h) cur.h = v; if (v < cur.l) cur.l = v; cur.c = v; }
+  }
+  const slot = Math.max(6, Math.min(16, Math.floor(plotW / 60)));
+  const cap = Math.max(1, Math.floor(plotW / slot));
+  const vis = buckets.slice(-cap);
+  const firstKey = vis[0].key;
+  const firstTick = firstKey * width;
+  let lo = Infinity, hi = -Infinity;
+  for (const b of vis) { if (b.l < lo) lo = b.l; if (b.h > hi) hi = b.h; }
+  if (S.showFair) {
+    for (let i = 0; i < n; i++) if (S.ticks[i] >= firstTick && S.fairs[i] != null) { if (S.fairs[i] < lo) lo = S.fairs[i]; if (S.fairs[i] > hi) hi = S.fairs[i]; }
+  }
+  for (const f of S.fills) if (f.tick >= firstTick) { if (f.price < lo) lo = f.price; if (f.price > hi) hi = f.price; }
+  if (hi - lo < 2) { hi += 1; lo -= 1; }
+  const padv = (hi - lo) * 0.1;
+  lo -= padv; hi += padv;
+  const y = v => pad.t + (hi - v) / (hi - lo) * plotH;
+  const xAt = t => pad.l + (t / width - firstKey) * slot;
+
+  ctx.lineWidth = 1;
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  for (const tv of niceTicks(lo, hi, 5)) {
+    const yy = Math.round(y(tv)) + 0.5;
+    ctx.strokeStyle = C.grid;
+    ctx.beginPath(); ctx.moveTo(pad.l, yy); ctx.lineTo(w - pad.r, yy); ctx.stroke();
+    ctx.fillStyle = C.muted;
+    ctx.fillText(rs(tv), w - pad.r + 6, yy);
+  }
+
+  const bw = Math.max(2, Math.floor(slot * 0.62));
+  vis.forEach((b, i) => {
+    const cx = Math.round(pad.l + (i + 0.5) * slot) + 0.5;
+    const up = b.c >= b.o;
+    const col = up ? C.up : C.down;
+    ctx.strokeStyle = col; ctx.fillStyle = col;
+    ctx.beginPath(); ctx.moveTo(cx, y(b.h)); ctx.lineTo(cx, y(b.l)); ctx.stroke();
+    const top = y(Math.max(b.o, b.c));
+    const bh = Math.max(1, Math.abs(y(b.o) - y(b.c)));
+    ctx.fillRect(Math.round(cx - bw / 2), top, bw, bh);
+  });
+
+  if (S.showFair) {
+    ctx.strokeStyle = C.accent;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    let started = false;
+    for (let i = 0; i < n; i++) {
+      if (S.ticks[i] < firstTick || S.fairs[i] == null) continue;
+      const xx = xAt(S.ticks[i]);
+      if (!started) { ctx.moveTo(xx, y(S.fairs[i])); started = true; } else ctx.lineTo(xx, y(S.fairs[i]));
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  for (const f of S.fills) {
+    if (f.tick < firstTick) continue;
+    const fx = xAt(f.tick);
+    const fy = y(f.price);
+    ctx.fillStyle = f.side === "buy" ? C.up : C.down;
+    ctx.beginPath();
+    if (f.side === "buy") { ctx.moveTo(fx, fy + 4); ctx.lineTo(fx - 4, fy + 11); ctx.lineTo(fx + 4, fy + 11); }
+    else { ctx.moveTo(fx, fy - 4); ctx.lineTo(fx - 4, fy - 11); ctx.lineTo(fx + 4, fy - 11); }
+    ctx.closePath(); ctx.fill();
+  }
+
+  const lastMid = S.mids[n - 1];
+  const ly = Math.round(y(lastMid)) + 0.5;
+  ctx.strokeStyle = C.accent;
+  ctx.setLineDash([2, 3]);
+  ctx.beginPath(); ctx.moveTo(pad.l, ly); ctx.lineTo(w - pad.r, ly); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = C.accent;
+  ctx.fillRect(w - pad.r + 2, ly - 8, pad.r - 4, 16);
+  ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+  ctx.fillText(rs(lastMid), w - pad.r + 6, ly);
+
+  ctx.fillStyle = C.muted;
+  ctx.textBaseline = "alphabetic";
+  const labelEvery = Math.max(1, Math.ceil(70 / slot));
+  vis.forEach((b, i) => {
+    if (i % labelEvery === 0) ctx.fillText(String(b.key * width), pad.l + i * slot, h - 5);
+  });
+}
+
+function drawDepth() {
+  const { ctx, w, h } = fit($("cvDepth"));
+  const m = S.last;
+  if (!m || !m.bids.length || !m.asks.length) return;
+  const pad = { t: 10, b: 18, l: 8, r: 8 };
+  const cum = levels => { let c = 0; return levels.map(([p, q]) => { c += q; return [p, c]; }); };
+  const bc = cum(m.bids);
+  const ac = cum(m.asks);
+  const mid = m.mid;
+  const span = Math.max(mid - bc[bc.length - 1][0], ac[ac.length - 1][0] - mid, 1);
+  const xmin = mid - span, xmax = mid + span;
+  const ymax = Math.max(bc[bc.length - 1][1], ac[ac.length - 1][1]) * 1.08;
+  const x = p => pad.l + (p - xmin) / (xmax - xmin) * (w - pad.l - pad.r);
+  const y = c => h - pad.b - c / ymax * (h - pad.t - pad.b);
+
+  function area(points, edge, color, fill) {
+    ctx.beginPath();
+    ctx.moveTo(x(points[0][0]), y(0));
+    ctx.lineTo(x(points[0][0]), y(points[0][1]));
+    for (let i = 1; i < points.length; i++) {
+      ctx.lineTo(x(points[i][0]), y(points[i - 1][1]));
+      ctx.lineTo(x(points[i][0]), y(points[i][1]));
+    }
+    ctx.lineTo(x(edge), y(points[points.length - 1][1]));
+    ctx.lineTo(x(edge), y(0));
+    ctx.closePath();
+    ctx.globalAlpha = 0.22; ctx.fillStyle = fill; ctx.fill(); ctx.globalAlpha = 1;
+    ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.stroke();
+  }
+  area(bc, xmin, C.up, C.up);
+  area(ac, xmax, C.down, C.down);
+
+  ctx.strokeStyle = C.muted;
+  ctx.setLineDash([3, 3]);
+  ctx.beginPath(); ctx.moveTo(x(mid), pad.t); ctx.lineTo(x(mid), h - pad.b); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = C.muted;
+  ctx.textBaseline = "alphabetic";
+  ctx.textAlign = "left"; ctx.fillText(rs(xmin), pad.l, h - 5);
+  ctx.textAlign = "center"; ctx.fillText(rs(mid), x(mid), h - 5);
+  ctx.textAlign = "right"; ctx.fillText(rs(xmax), w - pad.r, h - 5);
+  ctx.textAlign = "left";
+}
+
+function drawSeries(canvas, series, opt) {
+  const { ctx, w, h } = fit(canvas);
+  const n = series.length;
+  if (n < 2) return;
+  const pad = { t: 8, b: 8, l: 8, r: 54 };
+  let lo = 0, hi = 0;
+  for (let i = 0; i < n; i++) { if (series[i] < lo) lo = series[i]; if (series[i] > hi) hi = series[i]; }
+  if (hi - lo < opt.minSpan) { hi += opt.minSpan / 2; lo -= opt.minSpan / 2; }
+  const padv = (hi - lo) * 0.1;
+  lo -= padv; hi += padv;
+  const plotW = w - pad.l - pad.r;
+  const x = i => pad.l + i / (n - 1) * plotW;
+  const y = v => pad.t + (hi - v) / (hi - lo) * (h - pad.t - pad.b);
+  const zero = Math.round(y(0)) + 0.5;
+  ctx.strokeStyle = C.line;
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(pad.l, zero); ctx.lineTo(w - pad.r, zero); ctx.stroke();
+  const color = opt.color(series[n - 1]);
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const xx = x(i), yy = y(series[i]);
+    if (i === 0) ctx.moveTo(xx, yy);
+    else { if (opt.step) ctx.lineTo(xx, y(series[i - 1])); ctx.lineTo(xx, yy); }
+  }
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.lineTo(x(n - 1), y(0));
+  ctx.lineTo(x(0), y(0));
+  ctx.closePath();
+  ctx.globalAlpha = 0.12; ctx.fillStyle = color; ctx.fill(); ctx.globalAlpha = 1;
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  const lastY = Math.min(h - 6, Math.max(6, y(series[n - 1])));
+  const used = [lastY];
+  ctx.fillStyle = color;
+  ctx.fillText(opt.fmt(series[n - 1]), w - pad.r + 6, lastY);
+  ctx.fillStyle = C.muted;
+  for (const tv of [hi - padv, 0, lo + padv]) {
+    const ty = y(tv);
+    if (used.every(u => Math.abs(u - ty) >= 12)) {
+      ctx.fillText(opt.fmt(tv), w - pad.r + 6, ty);
+      used.push(ty);
+    }
+  }
+}
+
+function updateText() {
+  const m = S.last;
+  $("tickText").textContent = `tick ${m ? m.tick : 0}`;
+  for (const el of document.querySelectorAll("[data-empty]")) {
+    el.textContent = !S.connected ? OFFLINE_HELP : (m ? "" : "No data yet. Press Play (space).");
+  }
+  if (!m) {
+    $("priceText").textContent = "";
+    $("pnlText").textContent = "0.00";
+    return;
+  }
+  $("priceText").textContent = rs(m.mid);
+  $("depthText").textContent = m.spread == null ? "" : `spread ${rs(m.spread)}`;
+  const b = m.bot;
+  const pnl = $("pnlText");
+  pnl.textContent = srs(b.pnl);
+  pnl.className = "val " + (b.pnl >= 0 ? "pos" : "neg");
+  $("stAction").textContent = b.action ? b.action.toUpperCase() : "HOLD";
+  $("stAction").className = b.action === "buy" ? "pos" : b.action === "sell" ? "neg" : "";
+  $("stInv").textContent = sgn(b.inventory);
+  $("invText").textContent = sgn(b.inventory);
+  $("stCash").textContent = rs(b.cash);
+  $("stFees").textContent = rs(b.fees_paid);
+  $("stTrades").textContent = b.trade_count;
+  $("stDd").textContent = rs(b.max_drawdown);
+  const th = S.settings ? S.settings.threshold : 0.6;
+  $("gLo").style.left = ((1 - th) * 100) + "%";
+  $("gHi").style.left = (th * 100) + "%";
+  if (b.p_up == null) {
+    $("gFill").style.width = "0";
+    $("gText").textContent = S.settings && S.settings.model === "none" ? "random" : "-";
+  } else {
+    $("gFill").style.width = (b.p_up * 100).toFixed(1) + "%";
+    $("gText").textContent = b.p_up.toFixed(2);
+  }
+}
+
+let lastDraw = 0;
+function frame(ts) {
+  requestAnimationFrame(frame);
+  decayFlash();
+  if (ts - lastDraw < 50) return;
+  if (!S.dirty && !S.redraw) return;
+  lastDraw = ts;
+  if ($("terminal").hidden) { S.dirty = false; S.redraw = false; return; }
+  if (S.dirty) { updateLadder(); updateText(); }
+  if (S.tapeDirty) { updateTape(); S.tapeDirty = false; }
+  drawCandles();
+  drawDepth();
+  drawSeries($("cvPnl"), S.equity, { step: false, minSpan: 100, fmt: srs, color: v => (v >= 0 ? C.up : C.down) });
+  drawSeries($("cvInv"), S.inv, { step: true, minSpan: 4, fmt: v => sgn(Math.round(v)), color: () => C.accent });
+  S.dirty = false;
+  S.redraw = false;
+}
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+async function loadExperiments() {
+  const box = $("expBody");
+  try {
+    const r = await fetch(HTTP + "/experiments");
+    if (!r.ok) throw new Error("bad response");
+    renderExperiments(await r.json());
+  } catch (e) {
+    box.textContent = OFFLINE_HELP;
+  }
+}
+
+function renderExperiments(rows) {
+  const box = $("expBody");
+  box.textContent = "";
+  const table = el("table", "exp-table");
+  const head = el("tr");
+  for (const t of ["setup", "accuracy", "majority baseline", "edge (pts)", "model bot ₹ (mean ± sd)", "profitable runs", "random bot ₹", "trades"]) head.appendChild(el("th", "", t));
+  table.appendChild(head);
+  for (const r of rows) {
+    const tr = el("tr");
+    tr.appendChild(el("td", "", r.name));
+    tr.appendChild(el("td", "", (r.accuracy * 100).toFixed(1) + "%"));
+    tr.appendChild(el("td", "", (r.majority * 100).toFixed(1) + "%"));
+    tr.appendChild(el("td", "", ((r.accuracy - r.majority) * 100).toFixed(1)));
+    const sd = r.bot_pnl_std == null ? "" : " ± " + (r.bot_pnl_std / 100).toFixed(2);
+    tr.appendChild(el("td", r.bot_pnl >= 0 ? "pos" : "neg", srs(r.bot_pnl) + sd));
+    tr.appendChild(el("td", "", r.runs ? `${r.profitable_runs} / ${r.runs}` : "-"));
+    tr.appendChild(el("td", r.random_pnl >= 0 ? "pos" : "neg", srs(r.random_pnl)));
+    tr.appendChild(el("td", "", String(r.trades)));
+    table.appendChild(tr);
+  }
+  box.appendChild(table);
+
+  const bars = el("div", "bars");
+  const accBox = el("div");
+  accBox.appendChild(el("h3", "", "test accuracy (bar) against the majority-class baseline (line)"));
+  for (const r of rows) {
+    const row = el("div", "barrow");
+    row.appendChild(el("span", "lab", r.name));
+    const tr = el("div", "track2");
+    const a = el("div", "a"); a.style.width = (r.accuracy * 100) + "%";
+    const m = el("div", "m"); m.style.left = (r.majority * 100) + "%";
+    tr.append(a, m);
+    row.appendChild(tr);
+    row.appendChild(el("span", "", (r.accuracy * 100).toFixed(1) + "%"));
+    accBox.appendChild(row);
+  }
+  const pnlBox = el("div");
+  pnlBox.appendChild(el("h3", "", "model bot mean profit in ₹"));
+  const maxAbs = Math.max(1, ...rows.map(r => Math.abs(r.bot_pnl)));
+  for (const r of rows) {
+    const row = el("div", "barrow");
+    row.appendChild(el("span", "lab", r.name));
+    const tr = el("div", "track2");
+    tr.appendChild(el("div", "mid"));
+    const p = el("div", "p");
+    const frac = Math.abs(r.bot_pnl) / maxAbs * 50;
+    p.style.width = frac + "%";
+    p.style.left = r.bot_pnl >= 0 ? "50%" : (50 - frac) + "%";
+    p.style.background = r.bot_pnl >= 0 ? "var(--up)" : "var(--down)";
+    tr.appendChild(p);
+    row.appendChild(tr);
+    row.appendChild(el("span", r.bot_pnl >= 0 ? "pos" : "neg", srs(r.bot_pnl)));
+    pnlBox.appendChild(row);
+  }
+  bars.append(accBox, pnlBox);
+  box.appendChild(bars);
+}
+
+function openDrawer(open) {
+  const d = $("drawer");
+  d.classList.toggle("open", open);
+  d.setAttribute("aria-hidden", String(!open));
+  if (open) fillSettings();
+}
+
+function fillSettings() {
+  const s = S.settings;
+  if (!s) return;
+  $("sModel").value = s.model;
+  $("sThreshold").value = s.threshold;
+  $("sFee").value = s.fee;
+  $("sMaxPos").value = s.max_pos;
+  $("sInformed").value = s.informed_prob;
+  $("sTrend").checked = s.trend;
+  $("sTied").value = s.fair_weight;
+  $("sTiedVal").textContent = Number(s.fair_weight).toFixed(1);
+  $("sSeed").value = s.seed;
+  $("settingsError").textContent = "";
+}
+
+$("openSettings").onclick = async () => {
+  if (!S.settings) { try { await syncState(false); } catch (e) {} }
+  openDrawer(true);
+};
+$("closeSettings").onclick = () => openDrawer(false);
+$("sTied").oninput = e => { $("sTiedVal").textContent = Number(e.target.value).toFixed(1); };
+document.addEventListener("keydown", e => { if (e.key === "Escape") openDrawer(false); });
+
+$("apply").onclick = async () => {
+  const body = {
+    model: $("sModel").value,
+    threshold: parseFloat($("sThreshold").value),
+    fee: parseFloat($("sFee").value),
+    max_pos: parseInt($("sMaxPos").value, 10),
+    informed_prob: parseFloat($("sInformed").value),
+    trend: $("sTrend").checked,
+    fair_weight: parseFloat($("sTied").value),
+    seed: parseInt($("sSeed").value, 10)
+  };
+  try {
+    const r = await fetch(HTTP + "/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok) {
+      const j = await r.json();
+      $("settingsError").textContent = typeof j.detail === "string" ? j.detail : "Some values are out of range.";
+      return;
+    }
+    S.settings = await r.json();
+    S.running = false;
+    updateControls();
+    openDrawer(false);
+  } catch (e) {
+    $("settingsError").textContent = OFFLINE_HELP;
+  }
+};
+
+setInterval(async () => {
+  if (!S.connected) return;
+  try { await syncState(false); } catch (e) {}
+}, 2000);
+
+if (window.ResizeObserver) {
+  const ro = new ResizeObserver(() => { S.redraw = true; });
+  for (const id of ["cvCandles", "cvDepth", "cvPnl", "cvInv"]) ro.observe($(id));
+}
+window.addEventListener("resize", () => { S.redraw = true; });
+
+let saved = null;
+try { saved = localStorage.getItem("theme"); } catch (e) {}
+setTheme(saved === "light" ? "light" : "dark");
+updateControls();
+updateText();
+requestAnimationFrame(frame);
+connect();
+</script>
+</body>
+</html>

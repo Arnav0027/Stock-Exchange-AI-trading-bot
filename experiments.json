@@ -1,0 +1,67 @@
+[
+  {
+    "name": "baseline",
+    "accuracy": 0.8684,
+    "majority": 0.593,
+    "bot_pnl": 31656,
+    "bot_pnl_std": 11624,
+    "bot_pnl_min": 11146,
+    "bot_pnl_max": 55894,
+    "random_pnl": -172620,
+    "trades": 1355,
+    "runs": 15,
+    "profitable_runs": 15
+  },
+  {
+    "name": "no trend",
+    "accuracy": 0.6779,
+    "majority": 0.555,
+    "bot_pnl": -2486,
+    "bot_pnl_std": 2303,
+    "bot_pnl_min": -6655,
+    "bot_pnl_max": 1718,
+    "random_pnl": -25351,
+    "trades": 2729,
+    "runs": 15,
+    "profitable_runs": 2
+  },
+  {
+    "name": "quotes half tied to fair",
+    "accuracy": 0.87,
+    "majority": 0.6103,
+    "bot_pnl": 26005,
+    "bot_pnl_std": 11844,
+    "bot_pnl_min": 1064,
+    "bot_pnl_max": 49253,
+    "random_pnl": -184918,
+    "trades": 1111,
+    "runs": 15,
+    "profitable_runs": 15
+  },
+  {
+    "name": "quotes not tied to fair",
+    "accuracy": 0.7072,
+    "majority": 0.511,
+    "bot_pnl": -5363,
+    "bot_pnl_std": 713,
+    "bot_pnl_min": -6689,
+    "bot_pnl_max": -4252,
+    "random_pnl": -12762,
+    "trades": 3331,
+    "runs": 15,
+    "profitable_runs": 0
+  },
+  {
+    "name": "no trend + not tied",
+    "accuracy": 0.7204,
+    "majority": 0.508,
+    "bot_pnl": -5534,
+    "bot_pnl_std": 659,
+    "bot_pnl_min": -6362,
+    "bot_pnl_max": -4044,
+    "random_pnl": -12728,
+    "trades": 3565,
+    "runs": 15,
+    "profitable_runs": 0
+  }
+]
