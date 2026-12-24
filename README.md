@@ -2,6 +2,10 @@
 
 A stock exchange built from scratch, with a market simulator and an ML trading bot on top.
 
+![Order Book Lab terminal](screenshot.png)
+
+*The live terminal: candles with the bot's buys and sells, the order book and trade tape, the depth chart, and the bot's P&L, inventory and model confidence.*
+
 - A limit order book that matches orders by price, then by time (Python, plus a faster C++ version)
 - A simulator of random traders around a hidden, drifting price
 - A feature pipeline, a logistic regression and a small neural network that predict whether the price will be higher 10 ticks later
